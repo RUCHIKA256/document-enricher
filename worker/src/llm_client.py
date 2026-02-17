@@ -2,6 +2,7 @@ from google import genai
 import json
 import random
 import os
+import re
 
 def mock_llm_response():
     return {
@@ -16,6 +17,25 @@ def mock_llm_response():
         "category": "general",
         "confidence": round(random.uniform(0.7, 0.95), 2)
     }
+
+def clean_llm_json(raw_text: str) -> str:
+    """
+    Cleans LLM output by removing markdown code fences and extracting JSON.
+    Handles cases like:
+    ```json
+    {"key": "value"}
+    ```
+    """
+    # Remove markdown code fences
+    text = re.sub(r'^```(?:json)?\s*', '', raw_text.strip(), flags=re.MULTILINE)
+    text = re.sub(r'\s*```$', '', text.strip(), flags=re.MULTILINE)
+    
+    # Try to find JSON object in the text
+    match = re.search(r'\{.*\}', text, re.DOTALL)
+    if match:
+        return match.group(0)
+    
+    return text.strip()
 
 def call_llm(prompt: str, mock=True):
     if mock:
@@ -36,4 +56,5 @@ def call_llm(prompt: str, mock=True):
         contents=prompt
     )
 
-    return response.text
+    # Clean the response before returning
+    return clean_llm_json(response.text)

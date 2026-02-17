@@ -5,3 +5,19 @@
 {"time": "2026-02-18 00:54:32,815", "level": "INFO", "message": "Worker started and polling for jobs..."}
 {"time": "2026-02-18 00:54:32,818", "level": "INFO", "message": "Picked job: 3d9bc934-5d69-40fc-a4a8-b30ecbd45bae"}
 {"time": "2026-02-18 00:54:37,770", "level": "INFO", "message": "Job COMPLETED successfully: 3d9bc934-5d69-40fc-a4a8-b30ecbd45bae"}
+{"time": "2026-02-18 03:03:25,550", "level": "INFO", "message": "Picked job: 9e80f176-507a-49ec-a654-c36ca7a9291b"}
+{"time": "2026-02-18 03:03:27,148", "level": "INFO", "message": "URL fetched successfully for job 9e80f176-507a-49ec-a654-c36ca7a9291b"}
+{"time": "2026-02-18 03:03:33,764", "level": "INFO", "message": "Job COMPLETED successfully: 9e80f176-507a-49ec-a654-c36ca7a9291b"}
+{"time": "2026-02-18 03:06:24,653", "level": "INFO", "message": "Worker started and polling for jobs..."}
+{"time": "2026-02-18 03:12:15,786", "level": "INFO", "message": "Worker started and polling for jobs..."}
+{"time": "2026-02-18 03:12:15,788", "level": "INFO", "message": "Picked job: c2ba41c4-05ad-4b9e-a027-91f7a96ba293"}
+{"time": "2026-02-18 03:12:43,050", "level": "INFO", "message": "Job COMPLETED successfully: c2ba41c4-05ad-4b9e-a027-91f7a96ba293"}
+{"time": "2026-02-18 03:17:15,959", "level": "INFO", "message": "Picked job: 25e7adf8-41ec-4777-960a-55d14978107c"}
+{"time": "2026-02-18 03:17:17,712", "level": "ERROR", "message": "Job 25e7adf8-41ec-4777-960a-55d14978107c error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"}
+{"time": "2026-02-18 03:17:17,716", "level": "WARNING", "message": "Retrying job 25e7adf8-41ec-4777-960a-55d14978107c after backoff..."}
+{"time": "2026-02-18 03:17:19,504", "level": "INFO", "message": "Picked job: 25e7adf8-41ec-4777-960a-55d14978107c"}
+{"time": "2026-02-18 03:17:21,020", "level": "ERROR", "message": "Job 25e7adf8-41ec-4777-960a-55d14978107c error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"}
+{"time": "2026-02-18 03:17:21,023", "level": "WARNING", "message": "Retrying job 25e7adf8-41ec-4777-960a-55d14978107c after backoff..."}
+{"time": "2026-02-18 03:17:23,464", "level": "INFO", "message": "Picked job: 25e7adf8-41ec-4777-960a-55d14978107c"}
+{"time": "2026-02-18 03:17:24,921", "level": "ERROR", "message": "Job 25e7adf8-41ec-4777-960a-55d14978107c error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"}
+{"time": "2026-02-18 03:17:24,925", "level": "ERROR", "message": "Job permanently FAILED and moved to DLQ: 25e7adf8-41ec-4777-960a-55d14978107c"}

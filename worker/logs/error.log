@@ -1,0 +1,4 @@
+{"time": "2026-02-18 03:17:17,712", "level": "ERROR", "message": "Job 25e7adf8-41ec-4777-960a-55d14978107c error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"}
+{"time": "2026-02-18 03:17:21,020", "level": "ERROR", "message": "Job 25e7adf8-41ec-4777-960a-55d14978107c error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"}
+{"time": "2026-02-18 03:17:24,921", "level": "ERROR", "message": "Job 25e7adf8-41ec-4777-960a-55d14978107c error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))"}
+{"time": "2026-02-18 03:17:24,925", "level": "ERROR", "message": "Job permanently FAILED and moved to DLQ: 25e7adf8-41ec-4777-960a-55d14978107c"}

@@ -1,11 +1,33 @@
 import Fastify from "fastify";
+import crypto from "crypto";
 import dotenv from "dotenv";
 import documentsRoutes from "./routes/documents.js";
 import { createDB } from "./db.js";
 
 dotenv.config();
 
-const app = Fastify({ logger: true });
+// Configure structured JSON logging
+const app = Fastify({
+    logger: {
+        level: "info",
+        serializers: {
+            req(request) {
+                return {
+                    method: request.method,
+                    url: request.url,
+                    headers: request.headers,
+                    remoteAddress: request.ip,
+                };
+            },
+            res(reply) {
+                return {
+                    statusCode: reply.statusCode,
+                };
+            },
+        },
+    },
+    genReqId: (req) => req.headers["x-request-id"] || crypto.randomUUID(),
+});
 
 //  Initialize SQLite DB (schema auto applied inside db.js)
 createDB();

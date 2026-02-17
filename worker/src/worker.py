@@ -10,7 +10,7 @@ from logger import logger
 from retry import exponential_backoff
 from schema import ENRICH_SCHEMA
 from rag import tfidf_search
-from llm_client import call_llm
+from llm_client import call_llm, clean_llm_json
 
 from db import (
     connect_db,
@@ -185,7 +185,9 @@ def run_worker():
 
                 # Parse + validate
                 try:
-                    parsed = json.loads(raw)
+                    # Clean the response (removes markdown fences if present)
+                    cleaned = clean_llm_json(raw)
+                    parsed = json.loads(cleaned)
                     validate(instance=parsed, schema=ENRICH_SCHEMA)
                 except Exception as e:
                     store_raw_llm_output(conn, job_id, raw)

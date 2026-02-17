@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - SQLITE_DB=/data/document_enricher.db
+    volumes:
+      - shared-data:/data
+    depends_on:
+      - worker
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    environment:
+      - SQLITE_DB=/data/document_enricher.db
+      - POLL_INTERVAL=2
+      - MAX_ATTEMPTS=3
+      - MOCK_LLM=true
+    volumes:
+      - shared-data:/data
+    restart: unless-stopped
+
+volumes:
+  shared-data:
