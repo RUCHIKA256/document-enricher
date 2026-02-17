@@ -1,0 +1,7 @@
+{"time": "2026-02-18 00:13:24,864", "level": "INFO", "message": "Worker started and polling for jobs..."}
+{"time": "2026-02-18 00:13:24,867", "level": "INFO", "message": "Picked job: 00749580-4825-4de9-bf92-d5828ab7625f"}
+{"time": "2026-02-18 00:13:25,822", "level": "INFO", "message": "URL fetched successfully for job 00749580-4825-4de9-bf92-d5828ab7625f"}
+{"time": "2026-02-18 00:13:35,656", "level": "INFO", "message": "Job COMPLETED successfully: 00749580-4825-4de9-bf92-d5828ab7625f"}
+{"time": "2026-02-18 00:54:32,815", "level": "INFO", "message": "Worker started and polling for jobs..."}
+{"time": "2026-02-18 00:54:32,818", "level": "INFO", "message": "Picked job: 3d9bc934-5d69-40fc-a4a8-b30ecbd45bae"}
+{"time": "2026-02-18 00:54:37,770", "level": "INFO", "message": "Job COMPLETED successfully: 3d9bc934-5d69-40fc-a4a8-b30ecbd45bae"}

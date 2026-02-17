@@ -1,0 +1,17 @@
+{
+  "title": "Artificial intelligence - Wikipedia",
+  "summary": "This document contains the table of contents and navigation elements for the Wikipedia article on Artificial Intelligence. It outlines the field's goals, techniques such as neural networks and deep learning, applications across various industries, ethical risks, historical context, and philosophical debates regarding machine consciousness and the future of AI.",
+  "keywords": [
+    "Artificial intelligence",
+    "Machine learning",
+    "Deep learning",
+    "Neural networks",
+    "Natural language processing",
+    "AI ethics",
+    "Generative AI",
+    "GPT"
+  ],
+  "entities": { "people": [], "organizations": ["Wikipedia"], "locations": [] },
+  "category": "Technology and Science",
+  "confidence": 1
+}

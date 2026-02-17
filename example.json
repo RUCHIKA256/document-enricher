@@ -1,0 +1,22 @@
+{
+    "title": "Artificial intelligence - Wikipedia",
+    "summary": "The document provides the structural framework and table of contents for the Wikipedia article on Artificial Intelligence. It outlines various aspects of the field including its goals (reasoning, learning, NLP), techniques (neural networks, deep learning, GPT), applications (health, military, generative AI), and ethical considerations (privacy, bias, existential risk).",
+    "keywords": [
+        "Artificial Intelligence",
+        "Machine Learning",
+        "Deep Learning",
+        "GPT",
+        "Neural Networks",
+        "Ethics",
+        "Wikipedia"
+    ],
+    "entities": {
+        "people": [],
+        "organizations": [
+            "Wikipedia"
+        ],
+        "locations": []
+    },
+    "category": "Information Technology",
+    "confidence": 0.95
+}

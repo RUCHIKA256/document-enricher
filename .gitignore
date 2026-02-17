@@ -1,0 +1,16 @@
+# Environment
+api/.env
+worker/.env
+
+# Node
+api/node_modules/
+
+# Python
+worker/__pycache__/
+worker/.venv/
+
+# Database
+*.db
+
+# Mac
+.DS_Store
