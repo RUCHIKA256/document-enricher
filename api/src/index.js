@@ -45,5 +45,5 @@ app.listen({ port: PORT, host: "0.0.0.0" }, (err, address) => {
         app.log.error(err);
         process.exit(1);
     }
-    console.log(` API running at: ${address}`);
+    console.log(`✅ API running at: ${address}`);
 });

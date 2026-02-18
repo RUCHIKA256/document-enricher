@@ -1,26 +1,21 @@
 import { v4 as uuidv4 } from "uuid";
 import crypto from "crypto";
 import { getDB } from "../db.js";
+import { publishJob } from "../kafka/producer.js";
 
-function nowISO() {
-    return new Date().toISOString();
-}
-
-function sha256(text) {
-    return crypto.createHash("sha256").update(text).digest("hex");
+function computeContentHash(payload) {
+    const { source_type, content, url } = payload;
+    const key = source_type === "text" ? `text:${content}` : `url:${url}`;
+    return crypto.createHash("sha256").update(key).digest("hex");
 }
 
 export function createJob(payload) {
     const db = getDB();
+    const content_hash = computeContentHash(payload);
 
-    const { source_type, content, url } = payload;
-
-    const base = source_type === "text" ? content : url;
-    const content_hash = sha256(`${source_type}:${base}`);
-
-    // ✅ Idempotency: reuse existing job_id if same hash exists
+    // Check for existing job (idempotency)
     const existing = db
-        .prepare("SELECT job_id FROM jobs WHERE content_hash = ? LIMIT 1")
+        .prepare("SELECT job_id FROM jobs WHERE content_hash = ?")
         .get(content_hash);
 
     if (existing) {
@@ -28,23 +23,39 @@ export function createJob(payload) {
     }
 
     const job_id = uuidv4();
+    const now = new Date().toISOString();
 
-    const progressLog = [{ ts: nowISO(), message: "job_created" }];
-
+    // Store minimal metadata in SQLite (for GET /documents/:id)
     db.prepare(`
-    INSERT INTO jobs (
-      job_id, source_type, content, url,
-      status, attempt_count, progress_log, content_hash
-    )
-    VALUES (?, ?, ?, ?, 'PENDING', 0, ?, ?)
-  `).run(
+        INSERT INTO jobs (job_id, source_type, content, url, status, content_hash, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)
+    `).run(
         job_id,
-        source_type,
-        content || null,
-        url || null,
-        JSON.stringify(progressLog),
-        content_hash
+        payload.source_type,
+        payload.content || null,
+        payload.url || null,
+        content_hash,
+        now,
+        now
     );
+
+    // Publish to Kafka (async, non-blocking)
+    const kafkaJob = {
+        job_id,
+        source_type: payload.source_type,
+        content: payload.content || null,
+        url: payload.url || null,
+        content_hash,
+        created_at: now,
+        attempt_count: 0
+    };
+
+    publishJob(kafkaJob).catch(err => {
+        console.error(`Failed to publish job ${job_id} to Kafka:`, err);
+        // Mark job as FAILED in SQLite if Kafka publish fails
+        db.prepare("UPDATE jobs SET status = 'FAILED', last_error = ? WHERE job_id = ?")
+            .run(`Kafka publish failed: ${err.message}`, job_id);
+    });
 
     return { job_id, reused: false };
 }

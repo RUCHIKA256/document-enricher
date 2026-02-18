@@ -1,6 +1,7 @@
 import { validateDocumentPayload } from "../utils/validator.js";
 import { createJob, getJob } from "../services/jobService.js";
 import { getDB } from "../db.js";
+import { getKafka } from "../kafka/producer.js";
 
 export default async function documentsRoutes(app) {
     app.post("/documents", async (req, reply) => {
