@@ -2,6 +2,7 @@ import logging
 import json
 import os
 import sys
+from datetime import datetime
 
 os.makedirs("logs", exist_ok=True)
 
@@ -55,3 +56,7 @@ logger.addHandler(info_handler)
 logger.addHandler(error_handler)
 
 logger.propagate = False
+
+# Utility function for ISO timestamps
+logger.nowISO = lambda: datetime.utcnow().isoformat()
+

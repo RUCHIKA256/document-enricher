@@ -1,33 +1,121 @@
 version: '3.8'
 
 services:
+  # Zookeeper - Required for Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - enricher-network
+
+  # Kafka Broker
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    networks:
+      - enricher-network
+    healthcheck:
+      test: [ "CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kafka Init - Create topics on startup
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: [ "/bin/sh", "-c" ]
+    command: |
+      "
+      echo 'Creating Kafka topics...'
+      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic document-jobs --partitions 3 --replication-factor 1
+      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic document-progress --partitions 3 --replication-factor 1 --config retention.ms=3600000
+      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic document-dlq --partitions 1 --replication-factor 1 --config retention.ms=2592000000
+      echo 'Topics created successfully'
+      kafka-topics --bootstrap-server kafka:9092 --list
+      "
+    networks:
+      - enricher-network
+
+  # SQLite DB (shared volume for results storage)
+  db-init:
+    image: alpine:latest
+    volumes:
+      - shared-data:/data
+    command: sh -c "touch /data/document_enricher.db && chmod 666 /data/document_enricher.db"
+    networks:
+      - enricher-network
+
+  # Node.js API
   api:
     build:
       context: ./api
       dockerfile: Dockerfile
+    container_name: enricher-api
     ports:
       - "4000:4000"
     environment:
       - PORT=4000
       - SQLITE_DB=/data/document_enricher.db
+      - KAFKA_BROKERS=kafka:9092
     volumes:
       - shared-data:/data
     depends_on:
-      - worker
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     restart: unless-stopped
+    networks:
+      - enricher-network
 
+  # Python Worker
   worker:
     build:
       context: ./worker
       dockerfile: Dockerfile
+    container_name: enricher-worker
     environment:
       - SQLITE_DB=/data/document_enricher.db
+      - KAFKA_BROKERS=kafka:9092
       - POLL_INTERVAL=2
       - MAX_ATTEMPTS=3
       - MOCK_LLM=true
     volumes:
       - shared-data:/data
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     restart: unless-stopped
+    networks:
+      - enricher-network
 
 volumes:
   shared-data:
+
+
+networks:
+  enricher-network:
+    driver: bridge

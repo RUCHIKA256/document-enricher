@@ -5,3 +5,4 @@ numpy
 jsonschema
 python-dotenv
 google-genai
+kafka-python==2.0.2

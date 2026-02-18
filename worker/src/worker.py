@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 
-from config import POLL_INTERVAL, MAX_ATTEMPTS, MOCK_LLM
+from config import MAX_ATTEMPTS, MOCK_LLM
 from logger import logger
 from retry import exponential_backoff
 from schema import ENRICH_SCHEMA
@@ -14,17 +14,17 @@ from llm_client import call_llm, clean_llm_json
 
 from db import (
     connect_db,
-    fetch_pending_job,
-    mark_in_progress,
-    increment_attempt,
-    append_progress,
     mark_completed,
     mark_failed,
-    mark_pending,
-    push_dlq,
-    reclaim_stuck_jobs,
     store_raw_llm_output,
     update_job_content
+)
+
+from kafka_client import (
+    create_consumer,
+    publish_progress,
+    publish_to_dlq,
+    close_producer
 )
 
 
@@ -98,90 +98,63 @@ SUPPORTING CONTEXT (RAG):
 
 CONFIDENCE RULE:
 - 0.9–1.0 = clearly supported by document
-- 0.6–0.8 = partially supported
-- 0.3–0.5 = weak inference
-- 0.0–0.2 = mostly guessing
+- 0.7–0.9 = partially supported
+- 0.5–0.7 = inferred
+- <0.5 = low confidence
 
-Return ONLY JSON.
+RETURN ONLY THE JSON OBJECT.
 """
 
 
 # ============================
-# Main Worker Loop
+# Process Single Job (Kafka-based)
 # ============================
-def run_worker():
-    logger.info("Worker started and polling for jobs...")
+def process_job(job):
+    """Process a single job from Kafka"""
+    job_id = job['job_id']
+    conn = connect_db()
+    
+    try:
+        logger.info(f"Processing job: {job_id}")
+        publish_progress(job_id, 'started')
 
-    while True:
-        conn = None
+        # Get document text
+        if job['source_type'] == 'url':
+            publish_progress(job_id, 'fetching_url')
+            doc_text = fetch_url_text(job['url'])
+            update_job_content(conn, job_id, doc_text)
+            publish_progress(job_id, 'url_fetched')
+        else:
+            doc_text = job['content']
 
-        try:
-            conn = connect_db()
+        if not doc_text or len(doc_text) < 10:
+            raise Exception("Document text too short or empty")
 
-            # Reclaim stuck jobs (crash recovery)
-            reclaimed = reclaim_stuck_jobs(conn, timeout_minutes=10)
-            if reclaimed > 0:
-                logger.warning(f"Reclaimed {reclaimed} stuck jobs")
+        # RAG: Get context
+        publish_progress(job_id, 'rag_search')
+        prev_docs = get_previous_completed_docs(conn, limit=20)
+        
+        if prev_docs:
+            top_snippets = tfidf_search(doc_text, prev_docs, top_k=3)
+            context_str = "\n".join([f"- {s}" for s in top_snippets])
+        else:
+            context_str = "(No previous documents available)"
+        
+        publish_progress(job_id, 'rag_complete', {'snippets_count': len(prev_docs)})
 
-            job = fetch_pending_job(conn)
+        # Build prompt
+        prompt = build_prompt(doc_text, context_str)
 
-            if not job:
-                conn.close()
-                time.sleep(POLL_INTERVAL)
-                continue
-
-            job_id = job["job_id"]
-            source_type = job["source_type"]
-            content = job["content"]
-            url = job["url"]
-            attempt_count = job["attempt_count"]
-
-            locked = mark_in_progress(conn, job_id)
-
-            if not locked:
-                conn.commit()
-                conn.close()
-                continue
-
-            logger.info(f"Picked job: {job_id}")
-            append_progress(conn, job_id, "picked_job")
-            increment_attempt(conn, job_id)
-            conn.commit()
-
-            # ============================
-            # Job Processing
-            # ============================
+        # Call LLM with retry logic
+        attempt = job.get('attempt_count', 0)
+        max_retries = MAX_ATTEMPTS
+        
+        while attempt < max_retries:
             try:
-                if source_type == "url":
-                    append_progress(conn, job_id, "fetching_url")
-                    conn.commit()
-
-                    content = fetch_url_text(url)
-
-                    update_job_content(conn, job_id, content)
-                    append_progress(conn, job_id, "url_fetched")
-                    conn.commit()
-
-                    logger.info(f"URL fetched successfully for job {job_id}")
-
-                if not content or len(content.strip()) < 50:
-                    raise Exception("document too short after normalization")
-
-                previous_docs = get_previous_completed_docs(conn)
-                context = tfidf_search(content, previous_docs, k=3)
-
-                append_progress(conn, job_id, f"rag_context_found:{len(context)}")
-                conn.commit()
-
-                prompt = build_prompt(content, context)
-
-                append_progress(conn, job_id, "llm_request_sent")
-                conn.commit()
-
+                publish_progress(job_id, 'llm_request_sent', {'attempt': attempt + 1})
+                
                 raw = call_llm(prompt, mock=MOCK_LLM)
-
-                append_progress(conn, job_id, "llm_response_received")
-                conn.commit()
+                publish_progress(job_id, 'llm_response_received')
 
                 # Parse + validate
                 try:
@@ -194,87 +167,85 @@ def run_worker():
                     conn.commit()
                     raise e
 
-                append_progress(conn, job_id, "schema_validated")
-                mark_completed(conn, job_id, parsed)
-                append_progress(conn, job_id, "job_completed")
-
+                # Success!
+                result_json = json.dumps(parsed)
+                mark_completed(conn, job_id, result_json)
                 conn.commit()
-                conn.close()
-
+                
+                publish_progress(job_id, 'completed', {'result': parsed})
                 logger.info(f"Job COMPLETED successfully: {job_id}")
+                return True
 
             except (json.JSONDecodeError, ValidationError) as e:
-                err = f"Invalid JSON/schema: {str(e)}"
-                logger.error(f"Job {job_id} failed: {err}")
-
-                if attempt_count + 1 >= MAX_ATTEMPTS:
-                    mark_failed(conn, job_id, err)
-
-                    payload = {
-                        "job_id": job_id,
-                        "source_type": source_type,
-                        "content": content,
-                        "url": url
-                    }
-
-                    push_dlq(conn, job_id, payload, err)
-                    append_progress(conn, job_id, "moved_to_dlq")
+                attempt += 1
+                logger.warn(f"LLM output invalid (attempt {attempt}/{max_retries}): {e}")
+                
+                if attempt >= max_retries:
+                    # Max retries reached - send to DLQ
+                    reason = f"LLM validation failed after {max_retries} attempts: {str(e)}"
+                    mark_failed(conn, job_id, reason)
                     conn.commit()
+                    
+                    publish_to_dlq(job, reason, raw)
+                    publish_progress(job_id, 'failed', {'reason': reason})
+                    logger.error(f"Job FAILED and sent to DLQ: {job_id}")
+                    return False
+                
+                # Exponential backoff
+                backoff_time = exponential_backoff(attempt)
+                logger.info(f"Retrying in {backoff_time}s...")
+                time.sleep(backoff_time)
 
-                    logger.error(f"Job permanently FAILED and moved to DLQ: {job_id}")
+    except Exception as e:
+        # Handle unexpected errors
+        reason = f"Processing error: {str(e)}"
+        logger.error(f"Job processing error: {job_id} - {reason}")
+        
+        mark_failed(conn, job_id, reason)
+        conn.commit()
+        
+        publish_to_dlq(job, reason)
+        publish_progress(job_id, 'failed', {'reason': reason})
+        return False
+    
+    finally:
+        conn.close()
 
-                else:
-                    mark_pending(conn, job_id, err)
-                    append_progress(conn, job_id, "retry_scheduled")
-                    conn.commit()
 
-                    logger.warning(f"Retrying job {job_id} after backoff...")
-                    exponential_backoff(attempt_count)
-
-                conn.close()
-
-            except Exception as e:
-                err = str(e)
-                logger.error(f"Job {job_id} error: {err}")
-
-                if attempt_count + 1 >= MAX_ATTEMPTS:
-                    mark_failed(conn, job_id, err)
-
-                    payload = {
-                        "job_id": job_id,
-                        "source_type": source_type,
-                        "content": content,
-                        "url": url
-                    }
-
-                    push_dlq(conn, job_id, payload, err)
-                    append_progress(conn, job_id, "moved_to_dlq")
-                    conn.commit()
-
-                    logger.error(f"Job permanently FAILED and moved to DLQ: {job_id}")
-
-                else:
-                    mark_pending(conn, job_id, err)
-                    append_progress(conn, job_id, "retry_scheduled")
-                    conn.commit()
-
-                    logger.warning(f"Retrying job {job_id} after backoff...")
-                    exponential_backoff(attempt_count)
-
-                conn.close()
-
-        except Exception as outer_err:
-            logger.error(f"Worker loop error: {outer_err}")
-
-            if conn:
-                try:
-                    conn.rollback()
-                    conn.close()
-                except:
-                    pass
-
-            time.sleep(POLL_INTERVAL)
+# ============================
+# Main Kafka Consumer Loop
+# ============================
+def main():
+    logger.info("Starting Kafka-based Document Enricher Worker...")
+    
+    consumer = create_consumer()
+    
+    try:
+        for message in consumer:
+            job = message.value
+            job_id = job.get('job_id', 'unknown')
+            
+            logger.info(f"Received job from Kafka: {job_id}")
+            
+            # Process the job
+            success = process_job(job)
+            
+            # Manual commit only on success
+            if success:
+                consumer.commit()
+                logger.info(f"Committed offset for job: {job_id}")
+            else:
+                # On failure, job goes to DLQ but we still commit to avoid reprocessing
+                consumer.commit()
+                logger.info(f"Committed offset for failed job: {job_id}")
+    
+    except KeyboardInterrupt:
+        logger.info("Worker shutting down...")
+    finally:
+        consumer.close()
+        close_producer()
+        logger.info("Worker stopped")
 
 
 if __name__ == "__main__":
-    run_worker()
+    main()
